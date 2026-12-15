@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""CLI-утилита для визуализации графа зависимостей (Этап 4)."""
+"""CLI-утилита для визуализации графа зависимостей (Этап 5)."""
 
 import argparse
 import json
 import os
 import sys
 
+import dot
 import graph
 import nuget_client
 
@@ -163,6 +164,21 @@ def print_ascii_tree(g, root, filter_substr=""):
     rec(root, "")
 
 
+def save_graph(g, output_path):
+    """Сохраняет DOT и пытается отрендерить SVG."""
+    dot_text = dot.graph_to_dot(g)
+    dot_path = output_path + ".dot"
+    with open(dot_path, "w", encoding="utf-8") as f:
+        f.write(dot_text)
+    print(f"DOT сохранён: {dot_path}")
+    ok, msg = dot.render_svg(dot_text, output_path)
+    if ok:
+        print(f"SVG сохранён: {output_path}")
+    else:
+        print(f"SVG не создан: {msg}", file=sys.stderr)
+    return ok
+
+
 def run_stage3(args):
     """Строит граф зависимостей и выводит его."""
     try:
@@ -197,6 +213,7 @@ def run_stage3(args):
         print("=== Рёбра ===")
         for e in g.bfs_edges(args.package, args.filter):
             print(f"{e[0]} -> {e[1]}")
+    save_graph(g, args.output)
     return 0
 
 
