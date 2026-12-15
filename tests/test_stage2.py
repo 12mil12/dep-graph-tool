@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Тесты для Этапа 2."""
+"""Тесты для Этапа 2 (обновлены под Этап 3)."""
 
 import json
 import os
@@ -32,14 +32,14 @@ class TestStage2(unittest.TestCase):
         finally:
             os.unlink(path)
 
-    def test_test_mode_dependencies(self):
-        """Проверяет зависимости в тестовом режиме."""
+    def test_test_mode_graph(self):
+        """Проверяет построение графа в тестовом режиме."""
         args = main.parse_args([
             "--package", "A",
             "--repo", "test_repo.json",
             "--test-mode", "true",
         ])
-        rc = main.run_stage2(args)
+        rc = main.run_stage3(args)
         self.assertEqual(rc, 0)
 
 

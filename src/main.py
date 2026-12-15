@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""CLI-утилита для визуализации графа зависимостей пакетов (Этап 2)."""
+"""CLI-утилита для визуализации графа зависимостей (Этап 3)."""
 
 import argparse
 import json
 import os
 import sys
 
+import graph
 import nuget_client
 
 DEFAULT_OUTPUT = "graph.svg"
@@ -81,31 +82,107 @@ def load_test_repo(path):
         return json.load(f)
 
 
-def print_direct_dependencies(deps):
-    """Выводит прямые зависимости на экран."""
-    print("=== Прямые зависимости ===")
-    if not deps:
-        print("(нет)")
-        return
-    for dep_id, dep_range in deps:
-        print(f"{dep_id} {dep_range}")
-
-
-def run_stage2(args):
-    """Получает и выводит прямые зависимости пакета."""
-    if args.test_mode == "true":
-        repo = load_test_repo(args.repo)
-        deps = repo.get(args.package, [])
-        print_direct_dependencies([(d, "") for d in deps])
-        return 0
-    try:
-        deps = nuget_client.fetch_direct_dependencies(
-            args.repo, args.package, args.version
+def build_graph_from_test(repo, package):
+    """Строит граф из тестового репозитория."""
+    g = graph.Graph()
+    if package not in repo:
+        raise ValueError(
+            f"Пакет {package} не найден в тестовом репозитории"
         )
+    stack = [package]
+    seen = set()
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        for d in repo.get(cur, []):
+            g.add_edge(cur, d)
+            if d not in seen:
+                stack.append(d)
+    return g
+
+
+def build_graph_from_nuget(url, package, version, filter_substr):
+    """Рекурсивно строит граф зависимостей из NuGet (BFS)."""
+    g = graph.Graph()
+    reg_base = nuget_client.get_registration_base(url)
+    visited = set()
+    queue = [package]
+    while queue:
+        cur = queue.pop(0)
+        if cur in visited:
+            continue
+        if filter_substr and filter_substr in cur:
+            continue
+        visited.add(cur)
+        try:
+            deps = nuget_client.get_direct_dependencies(
+                reg_base, cur, version
+            )
+        except nuget_client.NuGetError:
+            deps = []
+        for dep_id, _range in deps:
+            g.add_edge(cur, dep_id)
+            if dep_id not in visited:
+                queue.append(dep_id)
+    return g
+
+
+def print_ascii_tree(g, root, filter_substr=""):
+    """Печатает ASCII-дерево (циклы и повторы различаются)."""
+    path_stack = set()
+    printed = set()
+
+    def rec(node, prefix):
+        """Рекурсивно печатает поддерево."""
+        if filter_substr and filter_substr in node:
+            return
+        if node in path_stack:
+            print(f"{prefix}{node} (cycle)")
+            return
+        if node in printed:
+            print(f"{prefix}{node} (seen)")
+            return
+        printed.add(node)
+        path_stack.add(node)
+        print(f"{prefix}{node}")
+        for nb in g.neighbors(node):
+            rec(nb, prefix + "  ")
+        path_stack.discard(node)
+
+    rec(root, "")
+
+
+def run_stage3(args):
+    """Строит граф зависимостей и выводит его."""
+    try:
+        if args.test_mode == "true":
+            repo = load_test_repo(args.repo)
+            g = build_graph_from_test(repo, args.package)
+        else:
+            g = build_graph_from_nuget(
+                args.repo, args.package, args.version, args.filter
+            )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"Ошибка: {exc}", file=sys.stderr)
+        return 1
     except nuget_client.NuGetError as exc:
         print(f"Ошибка NuGet: {exc}", file=sys.stderr)
         return 1
-    print_direct_dependencies(deps)
+    print("=== Граф зависимостей ===")
+    print(f"Узлов: {len(g.nodes())}")
+    print(f"Циклы: {g.has_cycle()}")
+    if args.ascii == "true":
+        print("=== ASCII-дерево ===")
+        print_ascii_tree(g, args.package, args.filter)
+    else:
+        print("=== Узлы ===")
+        for n in g.nodes():
+            print(n)
+        print("=== Рёбра ===")
+        for e in g.bfs_edges(args.package, args.filter):
+            print(f"{e[0]} -> {e[1]}")
     return 0
 
 
@@ -118,7 +195,7 @@ def main(argv=None):
             print(f"Ошибка: {err}", file=sys.stderr)
         return 1
     print_params(args)
-    return run_stage2(args)
+    return run_stage3(args)
 
 
 if __name__ == "__main__":
