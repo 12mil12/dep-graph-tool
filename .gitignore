@@ -3,4 +3,5 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
-output/
+output/*.svg
+*.svg.dot
