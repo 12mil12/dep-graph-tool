@@ -20,3 +20,11 @@
 
 ## Тесты
 py -m unittest discover -s tests
+## Этап 4: Обратные зависимости
+
+- Флаг --reverse true — вывод пакетов, которые зависят от заданного.
+- Используется BFS с рекурсией по обратным рёбрам (Graph.reverse_bfs).
+- Фильтр --filter применяется и к обратным зависимостям.
+
+### Пример
+py src\main.py --package D --repo test_repo.json --test-mode true --reverse true

@@ -55,6 +55,37 @@ class Graph:
             visit_level([start])
         return order
 
+    def reverse_bfs(
+        self, start: str, filter_substr: str = ""
+    ) -> List[str]:
+        """BFS с рекурсией по обратным рёбрам: кто зависит."""
+        rev: Dict[str, List[str]] = {n: [] for n in self.adj}
+        for src, dsts in self.adj.items():
+            for dst in dsts:
+                rev.setdefault(dst, []).append(src)
+        visited: Set[str] = set()
+        order: List[str] = []
+
+        def visit_level(level: List[str]) -> None:
+            """Уровень обратного BFS."""
+            next_level: List[str] = []
+            for node in level:
+                if node in visited:
+                    continue
+                if filter_substr and filter_substr in node:
+                    continue
+                visited.add(node)
+                order.append(node)
+                for nb in rev.get(node, []):
+                    if nb not in visited:
+                        next_level.append(nb)
+            if next_level:
+                visit_level(next_level)
+
+        if start in self.adj or start in rev:
+            visit_level([start])
+        return order
+
     def bfs_edges(
         self, start: str, filter_substr: str = ""
     ) -> List[tuple]:

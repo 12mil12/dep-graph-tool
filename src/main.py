@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI-утилита для визуализации графа зависимостей (Этап 3)."""
+"""CLI-утилита для визуализации графа зависимостей (Этап 4)."""
 
 import argparse
 import json
@@ -38,6 +38,12 @@ def parse_args(argv=None):
         default="false",
         help="Вывод в ASCII-дерево",
     )
+    parser.add_argument(
+        "--reverse",
+        choices=["true", "false"],
+        default="false",
+        help="Вывод обратных зависимостей",
+    )
     parser.add_argument("--filter", default="", help="Подстрока фильтрации")
     return parser.parse_args(argv)
 
@@ -69,6 +75,7 @@ def print_params(args):
     print(f"version: {args.version}")
     print(f"output: {args.output}")
     print(f"ascii: {args.ascii}")
+    print(f"reverse: {args.reverse}")
     print(f"filter: {args.filter}")
 
 
@@ -82,8 +89,8 @@ def load_test_repo(path):
         return json.load(f)
 
 
-def build_graph_from_test(repo, package):
-    """Строит граф из тестового репозитория."""
+def build_graph_from_test(repo, package, filter_substr=""):
+    """Строит граф из тестового репозитория с фильтром."""
     g = graph.Graph()
     if package not in repo:
         raise ValueError(
@@ -97,6 +104,8 @@ def build_graph_from_test(repo, package):
             continue
         seen.add(cur)
         for d in repo.get(cur, []):
+            if filter_substr and filter_substr in d:
+                continue
             g.add_edge(cur, d)
             if d not in seen:
                 stack.append(d)
@@ -159,7 +168,7 @@ def run_stage3(args):
     try:
         if args.test_mode == "true":
             repo = load_test_repo(args.repo)
-            g = build_graph_from_test(repo, args.package)
+            g = build_graph_from_test(repo, args.package, args.filter)
         else:
             g = build_graph_from_nuget(
                 args.repo, args.package, args.version, args.filter
@@ -173,6 +182,11 @@ def run_stage3(args):
     print("=== Граф зависимостей ===")
     print(f"Узлов: {len(g.nodes())}")
     print(f"Циклы: {g.has_cycle()}")
+    if args.reverse == "true":
+        print("=== Обратные зависимости ===")
+        for n in g.reverse_bfs(args.package, args.filter):
+            print(n)
+        return 0
     if args.ascii == "true":
         print("=== ASCII-дерево ===")
         print_ascii_tree(g, args.package, args.filter)
